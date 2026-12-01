@@ -1,0 +1,49 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-73d5a0bade76ebb6e1bbbf09f8e946aff3d08175",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.23.0"
+  },
+  "userSourceNameMap": {
+    "contracts/TimeCapsule.sol": "project/contracts/TimeCapsule.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/TimeCapsule.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\n/// @title Q-Day Time Capsule\n/// @notice Seal a short message on chain that the contract will not reveal\n///         until its unlock time has passed. Anyone can seal a capsule;\n///         anyone can read it once it opens. The time lock is enforced by\n///         the contract: `reveal` reverts while the capsule is sealed.\n/// @dev Raw chain storage is public on every EVM chain, so the seal is a\n///      time-locked reveal ceremony, not encryption. Do not seal secrets.\n///      Messages are capped at 280 characters and unlocks at 365 days so\n///      a capsule stays cheap to seal on the QoreChain testnet.\ncontract TimeCapsule {\n    /// @notice Longest message allowed, in characters.\n    uint256 public constant MAX_MESSAGE_LENGTH = 280;\n\n    /// @notice Longest lock allowed, in seconds (365 days).\n    uint256 public constant MAX_LOCK_DURATION = 365 days;\n\n    /// @notice One sealed message.\n    struct Capsule {\n        address owner;\n        string message;\n        uint256 unlockTime;\n        uint256 createdAt;\n    }\n\n    /// @notice All capsules, in sealing order.\n    Capsule[] private capsules;\n\n    /// @notice Emitted when a capsule is sealed.\n    /// @param id The capsule's id.\n    /// @param owner Who sealed it.\n    /// @param unlockTime When it opens (unix seconds).\n    /// @param messageHash keccak256 of the message, so the opening can be checked.\n    event CapsuleSealed(\n        uint256 indexed id,\n        address indexed owner,\n        uint256 unlockTime,\n        bytes32 messageHash\n    );\n\n    /// @notice Emitted when a capsule is opened (read) after its unlock time.\n    event CapsuleOpened(uint256 indexed id, address indexed reader);\n\n    /// @notice Seal a message until `unlockTime`.\n    /// @param message The message to seal (1-280 characters).\n    /// @param unlockTime Unix time when the capsule opens. Must be in the\n    ///        future and at most 365 days out.\n    /// @return id The new capsule's id.\n    function seal(string calldata message, uint256 unlockTime) external returns (uint256 id) {\n        bytes memory raw = bytes(message);\n        require(raw.length > 0, \"TimeCapsule: empty message\");\n        require(raw.length <= MAX_MESSAGE_LENGTH, \"TimeCapsule: message too long\");\n        require(unlockTime > block.timestamp, \"TimeCapsule: unlock must be in the future\");\n        require(\n            unlockTime <= block.timestamp + MAX_LOCK_DURATION,\n            \"TimeCapsule: unlock too far out\"\n        );\n\n        id = capsules.length;\n        capsules.push(\n            Capsule({\n                owner: msg.sender,\n                message: message,\n                unlockTime: unlockTime,\n                createdAt: block.timestamp\n            })\n        );\n        emit CapsuleSealed(id, msg.sender, unlockTime, keccak256(raw));\n    }\n\n    /// @notice Read a capsule's message. Reverts while it is sealed.\n    /// @param id The capsule's id.\n    /// @return message The sealed message.\n    function reveal(uint256 id) external returns (string memory message) {\n        require(id < capsules.length, \"TimeCapsule: unknown capsule\");\n        Capsule storage capsule = capsules[id];\n        require(block.timestamp >= capsule.unlockTime, \"TimeCapsule: still sealed\");\n        emit CapsuleOpened(id, msg.sender);\n        return capsule.message;\n    }\n\n    /// @notice Read a capsule's metadata without its message.\n    /// @param id The capsule's id.\n    /// @return owner Who sealed it.\n    /// @return unlockTime When it opens (unix seconds).\n    /// @return createdAt When it was sealed (unix seconds).\n    /// @return messageHash keccak256 of the message.\n    /// @return isSealed True while the unlock time has not passed.\n    function getCapsule(uint256 id)\n        external\n        view\n        returns (\n            address owner,\n            uint256 unlockTime,\n            uint256 createdAt,\n            bytes32 messageHash,\n            bool isSealed\n        )\n    {\n        require(id < capsules.length, \"TimeCapsule: unknown capsule\");\n        Capsule storage capsule = capsules[id];\n        return (\n            capsule.owner,\n            capsule.unlockTime,\n            capsule.createdAt,\n            keccak256(bytes(capsule.message)),\n            block.timestamp < capsule.unlockTime\n        );\n    }\n\n    /// @notice How many capsules exist.\n    function capsuleCount() external view returns (uint256) {\n        return capsules.length;\n    }\n}\n"
+      }
+    }
+  }
+}

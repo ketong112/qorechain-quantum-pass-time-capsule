@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q-Day Time Capsule — seal a message, open it later</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #111; }
+  h1 { font-size: 1.6rem; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+  label { display: block; margin: .5rem 0 .2rem; font-weight: 600; }
+  input, textarea, button { font-size: 1rem; padding: .5rem; border-radius: 8px; border: 1px solid #bbb; }
+  input, textarea { width: 100%; box-sizing: border-box; }
+  button { background: #111; color: #fff; border: none; cursor: pointer; margin-top: .6rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: #666; font-size: .9rem; }
+  .capsule { border-bottom: 1px solid #eee; padding: .6rem 0; }
+  .sealed { color: #b45309; } .open { color: #15803d; }
+  #log { white-space: pre-wrap; background: #f6f6f6; padding: .7rem; border-radius: 8px; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>Q-Day Time Capsule</h1>
+<p>Seal a short message on the QoreChain testnet. The contract will not reveal
+it until its unlock time has passed. Sealing goes through a hybrid-signed
+transaction (classical + post-quantum ML-DSA-87), verified on chain.</p>
+
+<div class="card">
+  <h2>1. Connect a wallet</h2>
+  <p class="muted">QoreX is the native wallet. MetaMask works too. Testnet only:
+  chain <code>qorechain-diana</code>, EVM chain ID 9800.</p>
+  <button id="connectQorex">Connect QoreX</button>
+  <button id="connectMm">Connect MetaMask</button>
+  <p id="account" class="muted">Not connected.</p>
+</div>
+
+<div class="card">
+  <h2>2. Seal a capsule</h2>
+  <label for="message">Message (max 280 characters)</label>
+  <textarea id="message" rows="3" maxlength="280" placeholder="A note to the future…"></textarea>
+  <label for="unlock">Opens at (local time)</label>
+  <input id="unlock" type="datetime-local">
+  <button id="seal" disabled>Seal capsule</button>
+  <p class="muted">Honest note: raw chain storage is public on every EVM chain, so
+  the seal is a time-locked reveal ceremony enforced by the contract — not
+  encryption. Do not seal secrets.</p>
+</div>
+
+<div class="card">
+  <h2>3. Capsules</h2>
+  <button id="refresh">Refresh list</button>
+  <div id="list"><p class="muted">No capsules loaded yet.</p></div>
+</div>
+
+<div class="card">
+  <h2>Log</h2>
+  <div id="log">Ready.</div>
+  <p class="muted">Contract:
+  <code>0x3C963A7a23200b5F7C306e13D0B68D9b8b1a987c</code>
+  (<a href="https://explore.qore.network" target="_blank" rel="noopener">explorer, switch to Testnet</a>)</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script>
+const CONTRACT = "0x3C963A7a23200b5F7C306e13D0B68D9b8b1a987c";
+const CHAIN_ID = 9800;
+const RPC = "https://evm-testnet.qore.host";
+const ABI = [
+  "function seal(string message, uint256 unlockTime) returns (uint256)",
+  "function reveal(uint256 id) returns (string)",
+  "function getCapsule(uint256 id) view returns (address owner, uint256 unlockTime, uint256 createdAt, bytes32 messageHash, bool isSealed)",
+  "function capsuleCount() view returns (uint256)",
+  "event CapsuleSealed(uint256 indexed id, address indexed owner, uint256 unlockTime, bytes32 messageHash)",
+];
+const logEl = document.getElementById("log");
+const log = (m) => { logEl.textContent += "\n" + m; };
+let provider = null, signer = null, contract = null;
+
+async function connect(getProvider) {
+  try {
+    provider = getProvider();
+    if (!provider) { log("Wallet not found. Install QoreX or MetaMask first."); return; }
+    await provider.request({ method: "eth_requestAccounts" });
+    try {
+      await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x" + CHAIN_ID.toString(16) }] });
+    } catch (e) {
+      if (e.code === 4902) {
+        await provider.request({ method: "wallet_addEthereumChain", params: [{ chainId: "0x" + CHAIN_ID.toString(16), chainName: "QoreChain Testnet (diana)", nativeCurrency: { name: "QOR", symbol: "QOR", decimals: 6 }, rpcUrls: [RPC], blockExplorerUrls: ["https://explore.qore.network"] }] });
+      } else { throw e; }
+    }
+    const ethersProvider = new ethers.BrowserProvider(provider);
+    signer = await ethersProvider.getSigner();
+    contract = new ethers.Contract(CONTRACT, ABI, signer);
+    document.getElementById("account").textContent = "Connected: " + await signer.getAddress();
+    document.getElementById("seal").disabled = false;
+    log("Connected on chain 9800.");
+    refreshList();
+  } catch (e) { log("Connect failed: " + (e.message || e)); }
+}
+document.getElementById("connectQorex").onclick = () => connect(() => window.qorex && window.qorex.evm);
+document.getElementById("connectMm").onclick = () => connect(() => window.ethereum);
+
+document.getElementById("seal").onclick = async () => {
+  const message = document.getElementById("message").value.trim();
+  const unlockStr = document.getElementById("unlock").value;
+  if (!message) { log("Write a message first."); return; }
+  if (!unlockStr) { log("Pick an unlock time first."); return; }
+  const unlockTime = Math.floor(new Date(unlockStr).getTime() / 1000);
+  if (unlockTime <= Math.floor(Date.now() / 1000)) { log("Unlock time must be in the future."); return; }
+  try {
+    log("Sealing… (your wallet signs a hybrid transaction)");
+    const tx = await contract.seal(message, unlockTime);
+    log("Seal tx: " + tx.hash);
+    await tx.wait();
+    log("Sealed! Refresh the list to see it.");
+    refreshList();
+  } catch (e) { log("Seal failed: " + (e.reason || e.message || e)); }
+};
+
+async function refreshList() {
+  const listEl = document.getElementById("list");
+  try {
+    const readOnly = contract || new ethers.Contract(CONTRACT, ABI, new ethers.JsonRpcProvider(RPC));
+    const count = Number(await readOnly.capsuleCount());
+    if (count === 0) { listEl.innerHTML = "<p class='muted'>No capsules sealed yet. Be the first.</p>"; return; }
+    let html = "";
+    for (let id = count - 1; id >= 0; id--) {
+      const [owner, unlockTime, createdAt, hash, isSealed] = await readOnly.getCapsule(id);
+      const opens = new Date(Number(unlockTime) * 1000).toLocaleString();
+      html += `<div class="capsule"><b>#${id}</b> — <span class="${isSealed ? "sealed" : "open"}">${isSealed ? "Sealed until " + opens : "Open since " + opens}</span><br>`
+        + `<span class="muted">by ${owner} · ${hash.slice(0, 12)}…</span> `
+        + (isSealed ? "" : `<button data-open="${id}">Open it</button>`) + `</div>`;
+    }
+    listEl.innerHTML = html;
+    listEl.querySelectorAll("[data-open]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const tx = await contract.reveal(Number(b.dataset.open));
+          log("Open tx: " + tx.hash);
+          await tx.wait();
+          const msg = await contract.reveal.staticCall(Number(b.dataset.open));
+          log("Capsule #" + b.dataset.open + " says: " + msg);
+        } catch (e) { log("Open failed: " + (e.reason || e.message || e)); }
+      };
+    });
+  } catch (e) { log("List failed: " + (e.message || e)); }
+}
+document.getElementById("refresh").onclick = refreshList;
+refreshList();
+</script>
+</body>
+</html>
