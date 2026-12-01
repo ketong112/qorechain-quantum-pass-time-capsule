@@ -22,6 +22,9 @@ the validators. The chain emits a `pqc_hybrid_verify` event with status
 | Hybrid-signed window open | `4954219F84EAEEBFA05E68FAFA4FBDF663ED96939521881F5C6D60B71C1DE349` — `pqc_hybrid_verify` status `verified`, algorithm `dilithium5` |
 | Seal capsule #0 | `0x5fe9109b143f9fb0a33f4ed65929fe419e866e221f8414964e8ebe7af04302b9` (block 11097187) |
 | Reveal capsule #0 | `0x9334f62ca709fe845535950a27c1506a730b71e6df3f93dba0d1884ae1d0d1c1` (block 11097281) |
+| Hybrid-signed window open (demo video) | `943A56F0A2E12AC656A10B918758F21015C5FAA29F6959932B9F100633899BE3` — `pqc_hybrid_verify` status `verified`, algorithm `dilithium5` |
+| Seal capsule #1 (demo video) | `0xe5fcb6e0663e604f92b13f3aef98124c57ebf173123671a043b40c0ec857b7c2` — "Q-Day Time Capsule #1 — sealed 1 Dec 2026 for the Build Before Q-Day fest. Quantum-safe today, readable soon." |
+| Reveal capsule #1 (demo video) | `0xc62c38070e60071d4b99f2ac2eda61bf629c69d94ae25826e9c7d92081ed4aec` (block 11097700) |
 | Faucet claim (100 test QOR) | `726ACB3CC6B1983B907D9AAED2877D686F9F6E2F8B8A656B62A007596DC049F0` |
 
 Explorer: https://explore.qore.network (switch to Testnet) — search any hash above.
