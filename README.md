@@ -9,6 +9,9 @@ classical secp256k1 key plus its post-quantum ML-DSA-87 key, both checked by
 the validators. The chain emits a `pqc_hybrid_verify` event with status
 `verified` for it.
 
+**Project page:** https://build.qorechain.io/p/q-day-time-capsule ·
+**Demo video (2:55):** https://youtu.be/e6EmhiQKG0E
+
 ## Live on the QoreChain testnet (`qorechain-diana`, EVM chain ID 9800)
 
 | What | Address / hash |
